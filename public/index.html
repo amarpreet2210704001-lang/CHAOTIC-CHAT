@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>ChaosChat — Fractional-Order Chaos Encrypted Messaging</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#0f172a" />
+<style>
+  :root{
+    --bg:#0f172a; --panel:#111827; --panel2:#1a2436; --border:#26324a;
+    --text:#e5e9f0; --muted:#8b96ab; --accent:#7c5cff; --accent2:#22d3ee;
+    --bubble-me:#4c3bd6; --bubble-them:#1f2a3d; --danger:#ef4444; --ok:#22c55e;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  #app{height:100vh; display:flex; flex-direction:column;}
+
+  /* ---------- Auth screen ---------- */
+  #auth{flex:1; display:flex; align-items:center; justify-content:center; padding:24px;}
+  .auth-card{
+    width:100%; max-width:380px; background:var(--panel); border:1px solid var(--border);
+    border-radius:16px; padding:28px; box-shadow:0 20px 60px rgba(0,0,0,.4);
+  }
+  .auth-card h1{font-size:22px; margin:0 0 4px; display:flex; align-items:center; gap:8px;}
+  .auth-card p.sub{color:var(--muted); margin:0 0 20px; font-size:13px;}
+  .field{margin-bottom:14px;}
+  .field label{display:block; font-size:12px; color:var(--muted); margin-bottom:6px;}
+  .field input{
+    width:100%; padding:11px 12px; border-radius:10px; border:1px solid var(--border);
+    background:var(--panel2); color:var(--text); font-size:14px; outline:none;
+  }
+  .field input:focus{border-color:var(--accent);}
+  .btn{
+    width:100%; padding:12px; border-radius:10px; border:none; cursor:pointer;
+    background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff;
+    font-weight:600; font-size:14px; margin-top:4px;
+  }
+  .btn:disabled{opacity:.5; cursor:not-allowed;}
+  .switcher{text-align:center; margin-top:16px; font-size:13px; color:var(--muted);}
+  .switcher a{color:var(--accent2); cursor:pointer; text-decoration:none;}
+  .err{background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.4); color:#fca5a5;
+       padding:8px 10px; border-radius:8px; font-size:12.5px; margin-bottom:12px;}
+
+  /* ---------- Main chat layout ---------- */
+  #main{flex:1; display:none; overflow:hidden;}
+  #main.active{display:flex;}
+  #sidebar{
+    width:280px; min-width:280px; background:var(--panel); border-right:1px solid var(--border);
+    display:flex; flex-direction:column;
+  }
+  #sidebar header{
+    padding:16px; border-bottom:1px solid var(--border); display:flex; align-items:center;
+    justify-content:space-between;
+  }
+  #sidebar header .me{display:flex; align-items:center; gap:8px; font-weight:600; font-size:14px;}
+  .avatar{
+    width:32px; height:32px; border-radius:50%; background:linear-gradient(135deg,var(--accent),var(--accent2));
+    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; color:#fff;
+    flex-shrink:0;
+  }
+  #logout{background:none; border:none; color:var(--muted); cursor:pointer; font-size:12px;}
+  #contacts{flex:1; overflow-y:auto;}
+  .contact{
+    padding:12px 16px; display:flex; align-items:center; gap:10px; cursor:pointer;
+    border-bottom:1px solid rgba(255,255,255,.03);
+  }
+  .contact:hover, .contact.active{background:var(--panel2);}
+  .contact .name{font-size:14px; font-weight:500;}
+  .dot{width:8px; height:8px; border-radius:50%; background:var(--muted); margin-left:auto;}
+  .dot.online{background:var(--ok);}
+  #noContacts{padding:16px; color:var(--muted); font-size:13px;}
+
+  #chatArea{flex:1; display:flex; flex-direction:column; min-width:0;}
+  #chatHeader{
+    padding:14px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center;
+    gap:10px; background:var(--panel);
+  }
+  #chatHeader .title{font-weight:600; font-size:15px;}
+  #chatHeader .lock{font-size:11px; color:var(--accent2); display:flex; align-items:center; gap:4px;}
+  #keyBar{
+    padding:10px 20px; background:rgba(124,92,255,.08); border-bottom:1px solid var(--border);
+    display:flex; align-items:center; gap:8px; font-size:12.5px;
+  }
+  #keyBar input{
+    flex:1; padding:7px 10px; border-radius:8px; border:1px solid var(--border);
+    background:var(--panel2); color:var(--text); font-size:12.5px;
+  }
+  #keyBar button{
+    padding:7px 12px; border-radius:8px; border:none; background:var(--accent); color:#fff;
+    font-size:12px; cursor:pointer; white-space:nowrap;
+  }
+  #emptyState{flex:1; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:14px; text-align:center; padding:20px;}
+
+  #messages{flex:1; overflow-y:auto; padding:18px 20px; display:flex; flex-direction:column; gap:10px;}
+  .msg{max-width:60%; padding:10px 13px; border-radius:14px; font-size:14px; line-height:1.4; position:relative;}
+  .msg.me{align-self:flex-end; background:var(--bubble-me); border-bottom-right-radius:4px;}
+  .msg.them{align-self:flex-start; background:var(--bubble-them); border-bottom-left-radius:4px;}
+  .msg .ts{display:block; font-size:10px; color:rgba(255,255,255,.5); margin-top:4px;}
+  .msg img{max-width:220px; border-radius:8px; display:block; margin-top:4px;}
+  .msg audio{margin-top:4px; max-width:220px;}
+  .msg.broken{color:#fca5a5; font-style:italic;}
+
+  #composer{
+    padding:12px 16px; border-top:1px solid var(--border); display:flex; align-items:center; gap:8px;
+    background:var(--panel);
+  }
+  #composer input[type=text]{
+    flex:1; padding:11px 14px; border-radius:20px; border:1px solid var(--border);
+    background:var(--panel2); color:var(--text); font-size:14px; outline:none;
+  }
+  #composer input[type=text]:focus{border-color:var(--accent);}
+  .icon-btn{
+    width:40px; height:40px; border-radius:50%; border:none; background:var(--panel2);
+    color:var(--text); cursor:pointer; font-size:17px; display:flex; align-items:center; justify-content:center;
+    flex-shrink:0;
+  }
+  .icon-btn.send{background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff;}
+  .icon-btn.recording{background:var(--danger); color:#fff;}
+
+  @media (max-width: 760px){
+    #sidebar{position:absolute; z-index:5; height:100%; transform:translateX(0); transition:.2s;}
+    #sidebar.hidden{transform:translateX(-100%);}
+    .msg{max-width:80%;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- AUTH SCREEN -->
+  <div id="auth">
+    <div class="auth-card">
+      <h1>🔐 ChaosChat</h1>
+      <p class="sub">Fractional-order chaos synchronization based secure messaging</p>
+      <div id="authErr" class="err" style="display:none;"></div>
+
+      <div id="loginForm">
+        <div class="field"><label>Username</label><input id="loginUser" type="text" autocomplete="username" /></div>
+        <div class="field"><label>Password</label><input id="loginPass" type="password" autocomplete="current-password" /></div>
+        <button class="btn" id="loginBtn">Login</button>
+        <div class="switcher"><a id="toForgot">Forgot password?</a></div>
+        <div class="switcher">New here? <a id="toSignup">Sign up</a></div>
+      </div>
+
+      <div id="signupForm" style="display:none;">
+        <div class="field"><label>Choose a username</label><input id="suUser" type="text" autocomplete="username" /></div>
+        <div class="field"><label>Choose a password (min 6 chars)</label><input id="suPass" type="password" autocomplete="new-password" /></div>
+        <div class="field">
+          <label>Security question (used to reset your password later)</label>
+          <select id="suQuestion" style="width:100%; padding:11px 12px; border-radius:10px; border:1px solid var(--border); background:var(--panel2); color:var(--text); font-size:14px;">
+            <option>What is your favorite color?</option>
+            <option>What was the name of your first school?</option>
+            <option>What is your favorite food?</option>
+            <option>What city were you born in?</option>
+            <option>What is your pet's name?</option>
+          </select>
+        </div>
+        <div class="field"><label>Answer</label><input id="suAnswer" type="text" autocomplete="off" /></div>
+        <button class="btn" id="signupBtn">Create account</button>
+        <div class="switcher">Already have an account? <a id="toLogin">Login</a></div>
+      </div>
+
+      <div id="forgotForm" style="display:none;">
+        <div id="forgotStep1">
+          <p class="sub" style="margin-top:-8px;">Enter your username to retrieve your security question.</p>
+          <div class="field"><label>Username</label><input id="fpUser" type="text" autocomplete="username" /></div>
+          <button class="btn" id="fpNextBtn">Next</button>
+        </div>
+        <div id="forgotStep2" style="display:none;">
+          <div class="field"><label id="fpQuestionLabel">Security question</label><input id="fpAnswer" type="text" autocomplete="off" placeholder="Your answer" /></div>
+          <div class="field"><label>New password (min 6 chars)</label><input id="fpNewPass" type="password" autocomplete="new-password" /></div>
+          <button class="btn" id="fpResetBtn">Reset password</button>
+        </div>
+        <div class="switcher"><a id="toLoginFromForgot">Back to login</a></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="main">
+    <div id="sidebar">
+      <header>
+        <div class="me"><div class="avatar" id="meAvatar">?</div><span id="meName"></span></div>
+        <button id="logout">Logout</button>
+      </header>
+      <div id="contacts"></div>
+    </div>
+    <div id="chatArea">
+      <div id="emptyState">Select a user on the left to start chatting 👈</div>
+      <div id="chatUI" style="display:none; flex:1; flex-direction:column; min-height:0;">
+        <div id="chatHeader">
+          <div class="avatar" id="chatAvatar">?</div>
+          <div class="title" id="chatTitle"></div>
+          <div class="lock">🔒 chaos-encrypted</div>
+        </div>
+        <div id="keyBar">
+          <span>🔑 Shared secret:</span>
+          <input id="sharedKey" type="password" placeholder="Both users must enter the same secret" />
+          <button id="lockKey">Set</button>
+        </div>
+        <div id="messages"></div>
+        <div id="composer">
+          <button class="icon-btn" id="imgBtn" title="Send image">🖼️</button>
+          <button class="icon-btn" id="micBtn" title="Record voice">🎤</button>
+          <input type="text" id="textInput" placeholder="Type a message..." />
+          <button class="icon-btn send" id="sendBtn">➤</button>
+          <input type="file" id="fileInput" accept="image/*" style="display:none;" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="chaosEngine.js"></script>
+<script>
+(function(){
+  'use strict';
+
+  // ---------- state ----------
+  let token = localStorage.getItem('cc_token') || '';
+  let me = localStorage.getItem('cc_user') || '';
+  let socket = null;
+  let currentContact = null;
+  let sessionKeys = {}; // { otherUsername: sharedSecretString }  (kept in memory only, per browser tab)
+  let mediaRecorder = null, recordedChunks = [];
+
+  // ---------- helpers ----------
+  const $ = (id) => document.getElementById(id);
+  function showErr(msg){ $('authErr').style.display='block'; $('authErr').textContent = msg; }
+  function hideErr(){ $('authErr').style.display='none'; }
+  function initials(name){ return name.slice(0,2).toUpperCase(); }
+  function fmtTime(ts){ const d=new Date(ts); return d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }
+
+  async function api(path, opts={}){
+    opts.headers = Object.assign({'Content-Type':'application/json'}, opts.headers||{});
+    if (token) opts.headers['Authorization'] = 'Bearer ' + token;
+    const res = await fetch(path, opts);
+    const data = await res.json().catch(()=>({}));
+    if (!res.ok) throw new Error(data.error || 'Request failed');
+    return data;
+  }
+
+  // ---------- auth screen wiring ----------
+  $('toSignup').onclick = ()=>{ hideErr(); $('loginForm').style.display='none'; $('forgotForm').style.display='none'; $('signupForm').style.display='block'; };
+  $('toLogin').onclick = ()=>{ hideErr(); $('signupForm').style.display='none'; $('forgotForm').style.display='none'; $('loginForm').style.display='block'; };
+  $('toForgot').onclick = ()=>{
+    hideErr();
+    $('loginForm').style.display='none'; $('signupForm').style.display='none';
+    $('forgotForm').style.display='block';
+    $('forgotStep1').style.display='block'; $('forgotStep2').style.display='none';
+    $('fpUser').value=''; $('fpAnswer').value=''; $('fpNewPass').value='';
+  };
+  $('toLoginFromForgot').onclick = ()=>{ hideErr(); $('forgotForm').style.display='none'; $('loginForm').style.display='block'; };
+
+  $('loginBtn').onclick = async ()=>{
+    hideErr();
+    try{
+      const data = await api('/api/login', { method:'POST', body: JSON.stringify({
+        username: $('loginUser').value.trim(), password: $('loginPass').value
+      })});
+      onAuthed(data);
+    }catch(e){ showErr(e.message); }
+  };
+  $('signupBtn').onclick = async ()=>{
+    hideErr();
+    try{
+      const data = await api('/api/signup', { method:'POST', body: JSON.stringify({
+        username: $('suUser').value.trim(),
+        password: $('suPass').value,
+        securityQuestion: $('suQuestion').value,
+        securityAnswer: $('suAnswer').value
+      })});
+      onAuthed(data);
+    }catch(e){ showErr(e.message); }
+  };
+
+  $('fpNextBtn').onclick = async ()=>{
+    hideErr();
+    try{
+      const username = $('fpUser').value.trim();
+      const data = await api('/api/security-question/' + encodeURIComponent(username));
+      $('fpQuestionLabel').textContent = data.securityQuestion;
+      $('forgotStep1').style.display='none';
+      $('forgotStep2').style.display='block';
+    }catch(e){ showErr(e.message); }
+  };
+  $('fpResetBtn').onclick = async ()=>{
+    hideErr();
+    try{
+      await api('/api/forgot-password', { method:'POST', body: JSON.stringify({
+        username: $('fpUser').value.trim(),
+        securityAnswer: $('fpAnswer').value,
+        newPassword: $('fpNewPass').value
+      })});
+      $('forgotForm').style.display='none';
+      $('loginForm').style.display='block';
+      $('loginUser').value = $('fpUser').value.trim();
+      showErr('Password reset! Please login with your new password.');
+      $('authErr').style.background='rgba(34,197,94,.12)';
+      $('authErr').style.borderColor='rgba(34,197,94,.4)';
+      $('authErr').style.color='#86efac';
+    }catch(e){ showErr(e.message); }
+  };
+
+  function onAuthed(data){
+    token = data.token; me = data.username;
+    localStorage.setItem('cc_token', token);
+    localStorage.setItem('cc_user', me);
+    enterApp();
+  }
+
+  $('logout').onclick = ()=>{
+    localStorage.removeItem('cc_token'); localStorage.removeItem('cc_user');
+    if (socket) socket.disconnect();
+    location.reload();
+  };
+
+  // ---------- main app ----------
+  async function enterApp(){
+    $('auth').style.display = 'none';
+    $('main').className = 'active';
+    $('meName').textContent = me;
+    $('meAvatar').textContent = initials(me);
+
+    connectSocket();
+    await loadContacts();
+  }
+
+  function connectSocket(){
+    socket = io({ auth: { token } });
+    socket.on('message', (msg)=>{
+      if (currentContact && (msg.from === currentContact || msg.to === currentContact) &&
+          (msg.from === me || msg.to === me)) {
+        renderIncoming(msg);
+      }
+    });
+    socket.on('presence', (p)=>{
+      const dot = document.querySelector(`.contact[data-user="${CSS.escape(p.username)}"] .dot`);
+      if (dot) dot.classList.toggle('online', p.online);
+    });
+    socket.on('typing', ({from})=>{
+      if (from === currentContact){
+        const el = $('chatTitle');
+        const orig = el.dataset.orig || el.textContent;
+        el.dataset.orig = orig;
+        el.textContent = orig + ' · typing...';
+        clearTimeout(el._t);
+        el._t = setTimeout(()=>{ el.textContent = orig; }, 1500);
+      }
+    });
+  }
+
+  async function loadContacts(){
+    const { users } = await api('/api/users');
+    const box = $('contacts');
+    box.innerHTML = '';
+    if (!users.length){
+      box.innerHTML = '<div id="noContacts">No other users have signed up yet. Sign up from another browser/device to test chatting.</div>';
+      return;
+    }
+    users.forEach(u=>{
+      const div = document.createElement('div');
+      div.className = 'contact';
+      div.dataset.user = u;
+      div.innerHTML = `<div class="avatar">${initials(u)}</div><div class="name">${escapeHtml(u)}</div><div class="dot"></div>`;
+      div.onclick = ()=> openChat(u);
+      box.appendChild(div);
+    });
+  }
+
+  function escapeHtml(s){
+    return s.replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  async function openChat(user){
+    currentContact = user;
+    document.querySelectorAll('.contact').forEach(c=>c.classList.toggle('active', c.dataset.user===user));
+    $('emptyState').style.display = 'none';
+    $('chatUI').style.display = 'flex';
+    $('chatTitle').textContent = user;
+    $('chatAvatar').textContent = initials(user);
+    $('sharedKey').value = sessionKeys[user] || '';
+    $('messages').innerHTML = '';
+
+    const { messages } = await api('/api/messages/' + encodeURIComponent(user));
+    messages.forEach(renderIncoming);
+    scrollBottom();
+  }
+
+  $('lockKey').onclick = ()=>{
+    if (!currentContact) return;
+    sessionKeys[currentContact] = $('sharedKey').value;
+    $('sharedKey').type = 'password';
+    // re-render history with the (now available) key
+    openChat(currentContact);
+  };
+
+  function getKeyFor(user){ return sessionKeys[user] || ''; }
+
+  function renderIncoming(msg){
+    const other = msg.from === me ? msg.to : msg.from;
+    if (other !== currentContact) return;
+    const key = getKeyFor(other);
+    const div = document.createElement('div');
+    div.className = 'msg ' + (msg.from === me ? 'me' : 'them');
+
+    try{
+      if (!key) throw new Error('no-key');
+      if (msg.type === 'text'){
+        const plain = ChaosEngine.decryptText(msg.ciphertext, key);
+        div.textContent = plain;
+      } else if (msg.type === 'image'){
+        const b64 = ChaosEngine.decryptToBase64Blob(msg.ciphertext, key);
+        const img = document.createElement('img');
+        img.src = 'data:' + (msg.meta?.mime || 'image/jpeg') + ';base64,' + b64;
+        div.appendChild(img);
+      } else if (msg.type === 'voice'){
+        const b64 = ChaosEngine.decryptToBase64Blob(msg.ciphertext, key);
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.src = 'data:' + (msg.meta?.mime || 'audio/webm') + ';base64,' + b64;
+        div.appendChild(audio);
+      }
+    }catch(e){
+      div.classList.add('broken');
+      div.textContent = key ? '⚠️ decrypt failed (galat shared key?)' : '🔒 locked — enter shared secret above';
+    }
+    const ts = document.createElement('span');
+    ts.className = 'ts'; ts.textContent = fmtTime(msg.ts);
+    div.appendChild(ts);
+    $('messages').appendChild(div);
+    scrollBottom();
+  }
+
+  function scrollBottom(){ const m=$('messages'); m.scrollTop = m.scrollHeight; }
+
+  function sendPayload(type, ciphertext, meta){
+    socket.emit('message', { to: currentContact, type, ciphertext, meta });
+  }
+
+  $('sendBtn').onclick = sendText;
+  $('textInput').addEventListener('keydown', (e)=>{ if (e.key==='Enter') sendText(); else if (currentContact) socket.emit('typing',{to:currentContact}); });
+
+  function sendText(){
+    const text = $('textInput').value.trim();
+    if (!text || !currentContact) return;
+    const key = getKeyFor(currentContact);
+    if (!key){ alert('Please set the shared secret first (in the field above).'); return; }
+    const cipher = ChaosEngine.encryptText(text, key);
+    sendPayload('text', cipher, null);
+    $('textInput').value = '';
+  }
+
+  // ---------- image sending ----------
+  $('imgBtn').onclick = ()=> $('fileInput').click();
+  $('fileInput').onchange = (e)=>{
+    const file = e.target.files[0];
+    if (!file || !currentContact) return;
+    const key = getKeyFor(currentContact);
+    if (!key){ alert('Please set the shared secret first.'); return; }
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      const b64 = reader.result.split(',')[1];
+      const cipher = ChaosEngine.encryptBase64Blob(b64, key);
+      sendPayload('image', cipher, { mime: file.type });
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  // ---------- voice recording ----------
+  $('micBtn').onclick = async ()=>{
+    if (!currentContact){ alert('Please open a chat first.'); return; }
+    const key = getKeyFor(currentContact);
+    if (!key){ alert('Please set the shared secret first.'); return; }
+
+    if (mediaRecorder && mediaRecorder.state === 'recording'){
+      mediaRecorder.stop();
+      return;
+    }
+    try{
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(stream);
+      mediaRecorder.ondataavailable = (e)=> recordedChunks.push(e.data);
+      mediaRecorder.onstop = ()=>{
+        stream.getTracks().forEach(t=>t.stop());
+        $('micBtn').classList.remove('recording');
+        const blob = new Blob(recordedChunks, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.onload = ()=>{
+          const b64 = reader.result.split(',')[1];
+          const cipher = ChaosEngine.encryptBase64Blob(b64, key);
+          sendPayload('voice', cipher, { mime: 'audio/webm' });
+        };
+        reader.readAsDataURL(blob);
+      };
+      mediaRecorder.start();
+      $('micBtn').classList.add('recording');
+    }catch(e){
+      alert('Microphone access nahi mila: ' + e.message);
+    }
+  };
+
+  // ---------- boot ----------
+  if (token && me) enterApp();
+
+  // register service worker for PWA installability (best-effort, ignore failures)
+  if ('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  }
+})();
+</script>
+</body>
+</html>
